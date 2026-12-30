@@ -7,6 +7,7 @@ import { useConnections } from '@renderer/context/ConnectionsContext'
 import { useScripts } from '@renderer/context/ScriptsContext'
 import { useSettings } from '@renderer/context/SettingsContext'
 import ResultsGrid from '@renderer/components/results/ResultsGrid'
+import QueryExportModal, { type ResultSource } from '@renderer/components/results/QueryExportModal'
 import VersionsPanel from '@renderer/components/scripts/VersionsPanel'
 import NewScriptModal from '@renderer/components/scripts/NewScriptModal'
 import QueryLogPanel from './QueryLogPanel'
@@ -42,6 +43,7 @@ interface TabResult {
   page?: number
   totalRows?: number
   originalSql?: string
+  source?: ResultSource
 }
 
 interface TabMeta {
@@ -82,6 +84,9 @@ interface PersistedTabResult {
   result?: QueryResult
   error?: string
   cachedAt: number
+  source?: ResultSource
+  totalRows?: number
+  dateCols?: string[]   // JSON turns Dates into strings; these columns are turned back on load
 }
 
 function loadPersistedTabs(): {
@@ -101,11 +106,18 @@ function loadPersistedTabs(): {
     const tabResults: Record<string, TabResult> = {}
     if (parsed?.tabResults && typeof parsed.tabResults === 'object') {
       for (const [id, tr] of Object.entries(parsed.tabResults as Record<string, PersistedTabResult>)) {
+        for (const col of tr.dateCols ?? []) {
+          for (const row of tr.result?.rows ?? []) {
+            if (typeof row[col] === 'string') row[col] = new Date(row[col] as string)
+          }
+        }
         tabResults[id] = {
           result: tr.result as QueryResult | undefined,
           error: tr.error,
           loading: false,
-          cachedAt: tr.cachedAt
+          cachedAt: tr.cachedAt,
+          source: tr.source,
+          totalRows: tr.totalRows
         }
       }
     }
@@ -272,6 +284,7 @@ export default function EditorArea({
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null)
   const saveTabsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [hasSelection, setHasSelection] = useState(false)
+  const [exportRows, setExportRows] = useState<Record<string, unknown>[] | null>(null)   // non-null = export dialog open
 
   const activeTab = tabs.find((t) => t.id === activeTabId)
   const activeResult = tabResults[activeTabId]
@@ -299,7 +312,11 @@ export default function EditorArea({
           const rows = tr.result.rows.length > MAX_PERSISTED_ROWS
             ? tr.result.rows.slice(0, MAX_PERSISTED_ROWS)
             : tr.result.rows
-          savedResults[tab.id] = { result: { ...tr.result, rows }, cachedAt }
+          savedResults[tab.id] = {
+            result: { ...tr.result, rows }, cachedAt,
+            source: tr.source, totalRows: tr.totalRows,
+            dateCols: tr.result.columns.filter((c) => rows.some((r) => r[c] instanceof Date)),
+          }
         }
       }
 
@@ -506,6 +523,7 @@ export default function EditorArea({
         result,
         page: 0,
         originalSql: sql.trim(),
+        source: { sql: sql.trim(), connectionId: activeConnectionId, database: activeDatabase },
         totalRows: result.truncated ? result.rowCount : undefined,
       } }))
       onLastQueryMs?.(result.durationMs)
@@ -541,12 +559,14 @@ export default function EditorArea({
   const PAGE_SIZE = 10000
 
   const executeQueryPage = useCallback(async (targetPage: number) => {
-    if (!activeConnectionId || !activeResult?.originalSql) return
+    if (!activeResult?.originalSql || !activeResult.source) return
+    // Page the connection the query ran on, even if another one is active now
+    const { connectionId, database } = activeResult.source
     const baseSql = activeResult.originalSql.replace(/;+\s*$/, '')
     const pagedSql = `SELECT * FROM (${baseSql}) _dbstudio_p LIMIT ${PAGE_SIZE} OFFSET ${targetPage * PAGE_SIZE}`
     setTabResults((prev) => ({ ...prev, [activeTabId]: { ...prev[activeTabId], loading: true } }))
     try {
-      const result = await window.api.query.execute(activeConnectionId, activeDatabase, pagedSql, 'Query', undefined, true)
+      const result = await window.api.query.execute(connectionId, database, pagedSql, 'Query', undefined, true)
       setTabResults((prev) => ({
         ...prev,
         [activeTabId]: {
@@ -562,7 +582,7 @@ export default function EditorArea({
         [activeTabId]: { ...prev[activeTabId], loading: false, error: e instanceof Error ? e.message : String(e) },
       }))
     }
-  }, [activeConnectionId, activeDatabase, activeTabId, activeResult])
+  }, [activeTabId, activeResult])
 
   // ── Query log actions (new tab; "run" also executes it there) ──────────────
 
@@ -1135,7 +1155,22 @@ export default function EditorArea({
                     pageSize={PAGE_SIZE}
                     onPageChange={activeResult?.originalSql ? executeQueryPage : undefined}
                     dbType={dbType}
+                    selectable
+                    tableName={(activeResult?.source && parseEditableTable(activeResult.source.sql)) ?? undefined}
+                    exportButton
+                    onExport={(rows) => setExportRows(rows)}
                   />
+                  {exportRows && activeResult?.result && (
+                    <QueryExportModal
+                      name={activeTab?.title ?? 'query'}
+                      source={activeResult.source}
+                      dbType={connections.find((c) => c.id === activeResult.source?.connectionId)?.type ?? dbType}
+                      result={activeResult.result}
+                      total={activeResult.totalRows ?? activeResult.result.rowCount}
+                      selectedRows={exportRows}
+                      onClose={() => setExportRows(null)}
+                    />
+                  )}
                 </div>
               )}
               {bottomTab === 'versions' && activeTab?.scriptId && (

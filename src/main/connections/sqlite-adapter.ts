@@ -15,7 +15,7 @@ export class SQLiteAdapter implements DatabaseAdapter {
     this.db = new Database(config.filePath)
   }
 
-  async query(sql: string, _database?: string): Promise<QueryResult> {
+  async query(sql: string, _database?: string, maxRows = MAX_ROWS): Promise<QueryResult> {
     const start = Date.now()
     const stmts = sql.split(';').map((s) => s.trim()).filter(Boolean)
     let last: QueryResult = { columns: [], rows: [], rowCount: 0, durationMs: 0 }
@@ -24,10 +24,10 @@ export class SQLiteAdapter implements DatabaseAdapter {
       const s = this.db.prepare(stmt)
       if (s.reader) {
         const rows = s.all() as Record<string, unknown>[]
-        const truncated = rows.length > MAX_ROWS
+        const truncated = rows.length > maxRows
         last = {
           columns: rows.length > 0 ? Object.keys(rows[0]) : [],
-          rows: rows.slice(0, MAX_ROWS),
+          rows: rows.slice(0, maxRows),
           rowCount: rows.length,
           truncated: truncated || undefined,
           durationMs: Date.now() - start

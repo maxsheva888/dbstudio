@@ -35,7 +35,7 @@ export class PostgresAdapter implements DatabaseAdapter {
     return this._pool
   }
 
-  async query(sql: string, schema?: string): Promise<QueryResult> {
+  async query(sql: string, schema?: string, maxRows = MAX_ROWS): Promise<QueryResult> {
     const client: PoolClient = await this.pool().connect()
     const start = Date.now()
     try {
@@ -45,8 +45,8 @@ export class PostgresAdapter implements DatabaseAdapter {
       const columns = (res.fields ?? []).map((f) => f.name)
       if (columns.length > 0) {
         const rows = (res.rows ?? []) as Record<string, unknown>[]
-        const truncated = rows.length > MAX_ROWS
-        return { columns, rows: rows.slice(0, MAX_ROWS), rowCount: rows.length, truncated: truncated || undefined, durationMs }
+        const truncated = rows.length > maxRows
+        return { columns, rows: rows.slice(0, maxRows), rowCount: rows.length, truncated: truncated || undefined, durationMs }
       }
       return { columns: [], rows: [], rowCount: 0, affectedRows: res.rowCount ?? 0, durationMs }
     } finally {

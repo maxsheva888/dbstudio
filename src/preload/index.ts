@@ -51,7 +51,13 @@ contextBridge.exposeInMainWorld('api', {
   },
   query: {
     execute: (connectionId: string, database: string | null, sql: string, sourceLabel?: string, scriptId?: string, skipLog?: boolean): Promise<QueryResult> =>
-      ipcRenderer.invoke('query:execute', connectionId, database, sql, sourceLabel, scriptId, skipLog)
+      ipcRenderer.invoke('query:execute', connectionId, database, sql, sourceLabel, scriptId, skipLog),
+    exportOpen: (connectionId: string, database: string | null, sql: string): Promise<{ id: number; columns: string[]; total: number }> =>
+      ipcRenderer.invoke('query:exportOpen', connectionId, database, sql),
+    exportRead: (id: number, offset: number, limit: number): Promise<Record<string, unknown>[]> =>
+      ipcRenderer.invoke('query:exportRead', id, offset, limit),
+    exportClose: (id: number): Promise<void> =>
+      ipcRenderer.invoke('query:exportClose', id)
   },
   files: {
     saveDialog: (defaultName: string, format: 'csv' | 'sql'): Promise<string | null> =>

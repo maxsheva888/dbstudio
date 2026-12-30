@@ -28,6 +28,7 @@ interface Props {
   onFilterByValue?: (col: string, value: unknown) => void
   resolveReference?: ReferenceResolver
   onExport?: (selectedRows: Record<string, unknown>[], columns: string[]) => void
+  exportButton?: boolean   // also show Export in the status bar, not only in the context menu
 }
 
 // A row in another table that a foreign-key cell points to
@@ -673,7 +674,7 @@ function InlineEditCell({
 
 // ─── Main ──────────────────────────────────────────────────────────────────
 
-export default function ResultsGrid({ result, error, loading, editMode, pkCols = [], pendingEdits, onCellChange, onRevertCell, page = 0, totalRows, pageSize = 10000, onPageChange, selectable, tableName, dbType = 'mysql', onOpenSql, onFilterByValue, resolveReference, onExport }: Props) {
+export default function ResultsGrid({ result, error, loading, editMode, pkCols = [], pendingEdits, onCellChange, onRevertCell, page = 0, totalRows, pageSize = 10000, onPageChange, selectable, tableName, dbType = 'mysql', onOpenSql, onFilterByValue, resolveReference, onExport, exportButton }: Props) {
   const { t } = useTranslation()
   const [activeCell, setActiveCell] = useState<CellInfo | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -897,6 +898,7 @@ export default function ResultsGrid({ result, error, loading, editMode, pkCols =
   }
 
   const isDml = result.columns.length === 0
+  const showPager = !isDml && !!onPageChange && (totalRows !== undefined || page > 0)
 
   return (
     <div className="flex flex-col h-full">
@@ -917,7 +919,7 @@ export default function ResultsGrid({ result, error, loading, editMode, pkCols =
         <span>
           {t('results.time')}: <strong className="text-[var(--c-sky)]">{result.durationMs} {t('results.ms')}</strong>
         </span>
-        {!isDml && onPageChange && (totalRows !== undefined || page > 0) && (() => {
+        {showPager && onPageChange && (() => {
           const totalPages = totalRows !== undefined ? Math.ceil(totalRows / pageSize) : null
           const hasPrev = page > 0
           const hasNext = result.rows.length >= pageSize || (totalRows !== undefined && (page + 1) * pageSize < totalRows)
@@ -950,6 +952,16 @@ export default function ResultsGrid({ result, error, loading, editMode, pkCols =
             </div>
           )
         })()}
+        {!isDml && exportButton && onExport && (
+          <button
+            onClick={() => onExport(getSelectedData(), result.columns)}
+            className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-vs-hover hover:text-vs-text transition-colors ${showPager ? '' : 'ml-auto'}`}
+          >
+            <Download size={11} />
+            {t('tableViewer.exportData')}
+            {selectedRows.size > 1 && <span className="font-mono text-[10px] text-[var(--c-sky)]">{selectedRows.size}</span>}
+          </button>
+        )}
       </div>
 
       {isDml && (

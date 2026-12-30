@@ -91,7 +91,7 @@ export class MySQLAdapter implements DatabaseAdapter {
     return this.pools.get(key)!
   }
 
-  async query(sql: string, database?: string): Promise<QueryResult> {
+  async query(sql: string, database?: string, maxRows = MAX_ROWS): Promise<QueryResult> {
     const start = Date.now()
     const statements = splitStatements(sql)
 
@@ -107,9 +107,9 @@ export class MySQLAdapter implements DatabaseAdapter {
         const rows = result as mysql.RowDataPacket[]
         return {
           columns: (fields ?? []).map((f) => f.name),
-          rows: rows.slice(0, MAX_ROWS).map((r) => ({ ...r })),
+          rows: rows.slice(0, maxRows).map((r) => ({ ...r })),
           rowCount: rows.length,
-          truncated: rows.length > MAX_ROWS || undefined,
+          truncated: rows.length > maxRows || undefined,
           durationMs
         }
       }
@@ -128,9 +128,9 @@ export class MySQLAdapter implements DatabaseAdapter {
           const rows = result as mysql.RowDataPacket[]
           last = {
             columns: (fields ?? []).map((f) => f.name),
-            rows: rows.slice(0, MAX_ROWS).map((r) => ({ ...r })),
+            rows: rows.slice(0, maxRows).map((r) => ({ ...r })),
             rowCount: rows.length,
-            truncated: rows.length > MAX_ROWS || undefined,
+            truncated: rows.length > maxRows || undefined,
             durationMs: 0
           }
         } else {

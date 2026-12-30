@@ -190,6 +190,8 @@ const SCOPE_KEY: Record<ExportLogInfo['scope'], string> = {
   selected: 'tableViewer.exportScopeSelected',
   filter: 'tableViewer.exportScopeFilter',
   table: 'tableViewer.exportScopeTable',
+  loaded: 'tableViewer.exportScopeLoaded',
+  query: 'tableViewer.exportScopeQuery',
 }
 
 function ExportDetails({ entry, info }: { entry: QueryLogEntry; info: ExportLogInfo }) {

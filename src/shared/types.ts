@@ -151,11 +151,12 @@ export type QueryLogKind =
 // Everything needed to inspect and repeat a data export from the query log
 export interface ExportLogInfo {
   format: 'csv' | 'sql'
-  scope: 'selected' | 'filter' | 'table'
+  // table exports: selected / filter / table; query result exports: selected / loaded / query
+  scope: 'selected' | 'filter' | 'table' | 'loaded' | 'query'
   filePath: string
-  table: string
+  table: string         // table name, or the editor tab title for query results
   dbType: DbType
-  repeatable: boolean   // false for selected rows of a table without a primary key
+  repeatable: boolean   // false when the rows can't be re-selected (no primary key, or picked from a query result)
 }
 
 export interface ExportLogPayload {

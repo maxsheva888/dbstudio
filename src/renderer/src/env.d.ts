@@ -49,6 +49,9 @@ declare global {
       }
       query: {
         execute: (connectionId: string, database: string | null, sql: string, sourceLabel?: string, scriptId?: string, skipLog?: boolean) => Promise<QueryResult>
+        exportOpen: (connectionId: string, database: string | null, sql: string) => Promise<{ id: number; columns: string[]; total: number }>
+        exportRead: (id: number, offset: number, limit: number) => Promise<Record<string, unknown>[]>
+        exportClose: (id: number) => Promise<void>
       }
       files: {
         saveDialog: (defaultName: string, format: 'csv' | 'sql') => Promise<string | null>

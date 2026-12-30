@@ -58,7 +58,28 @@ function parsePostgresExplain(rows: Record<string, unknown>[]): QueryLogPlan | n
   }
 }
 
+// Full results held for a running export; the renderer reads them in chunks
+const exportResults = new Map<number, { rows: QueryResult['rows']; close: () => void }>()
+let nextExportId = 1
+
 export function registerQueryHandlers(): void {
+  // Runs the query once without the row cap: paging it with LIMIT/OFFSET would re-run it per page,
+  // lose the row order and fail on joins with duplicate column names
+  ipcMain.handle('query:exportOpen', async (e, connectionId: string, database: string | null, sql: string) => {
+    const result = await getAdapter(connectionId).query(sql.trim(), database ?? undefined, Infinity)
+    const id = nextExportId++
+    const close = () => { exportResults.delete(id); e.sender.off('did-start-loading', close) }
+    e.sender.once('did-start-loading', close)   // a reloaded page never closes its export
+    exportResults.set(id, { rows: result.rows, close })
+    return { id, columns: result.columns, total: result.rows.length }
+  })
+  ipcMain.handle('query:exportRead', (_e, id: number, offset: number, limit: number) => {
+    const open = exportResults.get(id)
+    if (!open) throw new Error('Export is no longer available')
+    return open.rows.slice(offset, offset + limit)
+  })
+  ipcMain.handle('query:exportClose', (_e, id: number) => { exportResults.get(id)?.close() })
+
   ipcMain.handle('queryLog:query', (_e, q: QueryLogQuery) => queryEntries(q))
   ipcMain.handle('queryLog:delete', (_e, id: number) => deleteEntry(id))
   ipcMain.handle('queryLog:countRange', (_e, from?: number, to?: number) => countRange(from, to))

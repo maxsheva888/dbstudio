@@ -10,7 +10,8 @@ export interface ExportJob {
   info: Omit<ExportLogInfo, 'filePath'>
   /** SELECT … [WHERE …] [ORDER BY …] without LIMIT — logged so the export can be checked and repeated */
   sql: string
-  /** Rows already in memory (selected rows); when absent, rows are fetched with `sql` in batches */
+  /** Rows already in memory; when absent they are fetched with `sql`: in batches for tables,
+   *  by running the query once for the 'query' scope */
   rows?: { columns: string[]; rows: Record<string, unknown>[] }
 }
 
@@ -21,6 +22,7 @@ export interface ExportResult {
 
 const SCOPE_LABEL: Record<ExportLogInfo['scope'], string> = {
   selected: 'selected rows', filter: 'current filter', table: 'entire table',
+  loaded: 'loaded rows', query: 'entire result',
 }
 
 /** Writes the export to `filePath` and records one EXPORT entry in the query log. */
@@ -54,6 +56,20 @@ export async function runExport(
       await window.api.files.write(filePath, writer.header(columns) + writer.rows(columns, rows), false)
       done = rows.length
       opts.onProgress?.(done)
+    } else if (info.scope === 'query') {
+      const { id, columns, total } = await window.api.query.exportOpen(job.connectionId, job.database, job.sql)
+      try {
+        await window.api.files.write(filePath, writer.header(columns), false)
+        while (done < total) {
+          if (opts.isCancelled?.()) { cancelled = true; break }
+          const rows = await window.api.query.exportRead(id, done, BATCH)
+          await window.api.files.write(filePath, writer.rows(columns, rows), true)
+          done += rows.length
+          opts.onProgress?.(done)
+        }
+      } finally {
+        void window.api.query.exportClose(id)
+      }
     } else {
       for (let offset = 0; ; offset += BATCH) {
         if (opts.isCancelled?.()) { cancelled = true; break }
