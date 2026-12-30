@@ -20,6 +20,9 @@ export function registerSchemaHandlers(): void {
     return databases
   })
 
+  // Re-reads the list on an already open connection; unlike schema:connect it never opens one
+  ipcMain.handle('schema:databases', (_e, connectionId: string) => getAdapter(connectionId).getDatabases())
+
   ipcMain.handle('schema:disconnect', async (_e, connectionId: string) => {
     await closeConnection(connectionId)
   })
@@ -28,10 +31,11 @@ export function registerSchemaHandlers(): void {
     return listConnectedIds()
   })
 
-  ipcMain.handle('schema:tables', async (_e, connectionId: string, database: string) => {
+  // skipLog: background refreshes of the schema tree stay out of the query log
+  ipcMain.handle('schema:tables', async (_e, connectionId: string, database: string, skipLog?: boolean) => {
     const ranAt = Date.now()
     const tables = await getAdapter(connectionId).getTables(database)
-    logEntry({ sql: `SHOW TABLE STATUS FROM \`${database}\``, connectionId, database, durationMs: Date.now() - ranAt, error: null, rowCount: tables.length, ranAt, kind: 'OTHER', status: 'ok', sourceLabel: 'system', user: null, tx: false, grade: '?', hints: [], origin: 'system' })
+    if (!skipLog) logEntry({ sql: `SHOW TABLE STATUS FROM \`${database}\``, connectionId, database, durationMs: Date.now() - ranAt, error: null, rowCount: tables.length, ranAt, kind: 'OTHER', status: 'ok', sourceLabel: 'system', user: null, tx: false, grade: '?', hints: [], origin: 'system' })
     return tables
   })
 
@@ -39,10 +43,10 @@ export function registerSchemaHandlers(): void {
     return getAdapter(connectionId).getDbSizes()
   })
 
-  ipcMain.handle('schema:columns', async (_e, connectionId: string, database: string, table: string) => {
+  ipcMain.handle('schema:columns', async (_e, connectionId: string, database: string, table: string, skipLog?: boolean) => {
     const ranAt = Date.now()
     const columns = await getAdapter(connectionId).getColumns(database, table)
-    logEntry({ sql: `SHOW COLUMNS FROM \`${database}\`.\`${table}\``, connectionId, database, durationMs: Date.now() - ranAt, error: null, rowCount: columns.length, ranAt, kind: 'OTHER', status: 'ok', sourceLabel: 'system', user: null, tx: false, grade: '?', hints: [], origin: 'system' })
+    if (!skipLog) logEntry({ sql: `SHOW COLUMNS FROM \`${database}\`.\`${table}\``, connectionId, database, durationMs: Date.now() - ranAt, error: null, rowCount: columns.length, ranAt, kind: 'OTHER', status: 'ok', sourceLabel: 'system', user: null, tx: false, grade: '?', hints: [], origin: 'system' })
     return columns
   })
 

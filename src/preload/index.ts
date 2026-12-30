@@ -30,14 +30,16 @@ contextBridge.exposeInMainWorld('api', {
   schema: {
     connect: (connectionId: string): Promise<string[]> =>
       ipcRenderer.invoke('schema:connect', connectionId),
+    databases: (connectionId: string): Promise<string[]> =>
+      ipcRenderer.invoke('schema:databases', connectionId),
     disconnect: (connectionId: string): Promise<void> =>
       ipcRenderer.invoke('schema:disconnect', connectionId),
     listConnected: (): Promise<string[]> =>
       ipcRenderer.invoke('schema:listConnected'),
-    tables: (connectionId: string, database: string): Promise<TableInfo[]> =>
-      ipcRenderer.invoke('schema:tables', connectionId, database),
-    columns: (connectionId: string, database: string, table: string): Promise<ColumnInfo[]> =>
-      ipcRenderer.invoke('schema:columns', connectionId, database, table),
+    tables: (connectionId: string, database: string, skipLog?: boolean): Promise<TableInfo[]> =>
+      ipcRenderer.invoke('schema:tables', connectionId, database, skipLog),
+    columns: (connectionId: string, database: string, table: string, skipLog?: boolean): Promise<ColumnInfo[]> =>
+      ipcRenderer.invoke('schema:columns', connectionId, database, table, skipLog),
     dbSizes: (connectionId: string): Promise<Record<string, number>> =>
       ipcRenderer.invoke('schema:dbSizes', connectionId),
     indexes: (connectionId: string, database: string, table: string): Promise<IndexInfo[]> =>

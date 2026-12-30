@@ -242,6 +242,8 @@ const en = {
     view: 'View',
     searchTables: 'Search tables…',
     noMatches: 'No matches',
+    refresh: 'Refresh structure',
+    refreshFailed: 'Could not refresh the structure: {{error}}',
     dblClickOpenTable: 'Double-click to open table structure',
   },
 

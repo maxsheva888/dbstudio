@@ -14,6 +14,7 @@ interface ConnectionsContextValue {
   deleteConnection: (id: string) => Promise<void>
   connect: (id: string) => Promise<void>
   openConnection: (id: string) => Promise<string[]>
+  refreshDatabases: (id: string) => Promise<string[]>
   activate: (id: string, database: string | null) => Promise<void>
   disconnect: (id: string) => Promise<void>
   reconnect: (id: string) => Promise<void>
@@ -80,6 +81,13 @@ export function ConnectionsProvider({ children }: { children: React.ReactNode })
     const dbs = await window.api.schema.connect(id)
     setOpenConnectionIds((prev) => prev.includes(id) ? prev : [...prev, id])
     setLostConnectionIds((prev) => prev.filter((x) => x !== id))
+    setConnDatabases(id, dbs)
+    return dbs
+  }, [setConnDatabases])
+
+  // Re-reads the database list of an open connection.
+  const refreshDatabases = useCallback(async (id: string) => {
+    const dbs = await window.api.schema.databases(id)
     setConnDatabases(id, dbs)
     return dbs
   }, [setConnDatabases])
@@ -179,7 +187,7 @@ export function ConnectionsProvider({ children }: { children: React.ReactNode })
       connections, activeConnectionId, openConnectionIds, lostConnectionIds, activeDatabases, activeDatabase,
       databasesByConn,
       reload, saveConnection, deleteConnection,
-      connect, openConnection, activate, disconnect, reconnect, setActiveDatabase
+      connect, openConnection, refreshDatabases, activate, disconnect, reconnect, setActiveDatabase
     }}>
       {children}
     </ConnectionsContext.Provider>

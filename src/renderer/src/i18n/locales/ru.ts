@@ -237,6 +237,8 @@ const ru: TranslationKeys = {
     view: 'Представление',
     searchTables: 'Поиск таблиц…',
     noMatches: 'Нет совпадений',
+    refresh: 'Обновить структуру',
+    refreshFailed: 'Не удалось обновить структуру: {{error}}',
     dblClickOpenTable: 'Двойной клик — открыть структуру таблицы',
   },
 

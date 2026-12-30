@@ -1,12 +1,13 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 import {
   Database, Table2, ChevronRight, ChevronDown,
-  KeyRound, Key, Link2, Hash, Columns3, Loader2, Eye, Plug2,
+  KeyRound, Key, Link2, Hash, Columns3, Loader2, Eye, Plug2, RefreshCw,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useConnections } from '@renderer/context/ConnectionsContext'
 import { useMcp } from '@renderer/context/McpContext'
 import { useToast } from '@renderer/context/ToastContext'
+import { changesSchema } from '@renderer/lib/readOnlySql'
 import type { TableInfo, ColumnInfo, McpSafeMode } from '@shared/types'
 
 interface DbState {
@@ -25,6 +26,9 @@ interface Props {
   connectionId: string
   onTableSelect?: (connectionId: string, database: string, table: string) => void
 }
+
+// Returning to the window refreshes the tree at most this often
+const FOCUS_REFRESH_MS = 30_000
 
 const SYSTEM_DBS = new Set(['information_schema', 'mysql', 'performance_schema', 'sys'])
 
@@ -65,7 +69,7 @@ const SAFE_MODE_CYCLE: McpSafeMode[] = ['read_only', 'safe', 'full']
 
 export default function SchemaTree({ connectionId, onTableSelect }: Props) {
   const { t } = useTranslation()
-  const { activeConnectionId, databasesByConn, activeDatabase: globalActiveDb, setActiveDatabase, activate } = useConnections()
+  const { connections, activeConnectionId, openConnectionIds, databasesByConn, activeDatabase: globalActiveDb, setActiveDatabase, activate, refreshDatabases } = useConnections()
   const databases = databasesByConn[connectionId] ?? []
   const isActiveConn = connectionId === activeConnectionId
   // Highlight the selected database only in the connection the editor targets
@@ -75,7 +79,12 @@ export default function SchemaTree({ connectionId, onTableSelect }: Props) {
   const [dbStates, setDbStates] = useState<Record<string, DbState>>({})
   const [tableStates, setTableStates] = useState<Record<string, TableState>>({})
   const [dbSizes, setDbSizes] = useState<Record<string, number>>({})
+  const [refreshing, setRefreshing] = useState<string | null>(null)   // database whose refresh button was clicked
   const restoredRef = useRef(false)
+  const lastRefreshRef = useRef(Date.now())
+  // Latest state for the refresh listeners, which outlive a render
+  const treeRef = useRef({ dbStates, tableStates })
+  treeRef.current = { dbStates, tableStates }
 
   // ── Restore expansion on mount ─────────────────────────────────────────
   useEffect(() => {
@@ -140,6 +149,71 @@ export default function SchemaTree({ connectionId, onTableSelect }: Props) {
       .then(setDbSizes)
       .catch(() => {})
   }, [connectionId])
+
+  // ── Refresh ─────────────────────────────────────────────────────────────
+  // Re-reads loaded databases and tables on the open connection. Old data stays on screen until
+  // the new arrives; collapsed nodes only lose their cache and load again when expanded.
+  const refresh = useCallback(async (only?: string) => {
+    lastRefreshRef.current = Date.now()
+    const dbs = await refreshDatabases(connectionId)
+    const loaded = Object.keys(treeRef.current.dbStates).filter((db) => (only ? db === only : true))
+
+    await Promise.all(loaded.map(async (db) => {
+      const state = treeRef.current.dbStates[db]
+      if (!dbs.includes(db) || !state?.expanded) {
+        setDbStates((s) => { const { [db]: _drop, ...rest } = s; return s[db]?.expanded && dbs.includes(db) ? s : rest })
+        setTableStates((s) => Object.fromEntries(Object.entries(s).filter(([k]) => !k.startsWith(db + '.'))))
+        return
+      }
+      const tables = await window.api.schema.tables(connectionId, db, true)
+      const names = new Set(tables.map((tbl) => tbl.name))
+      setDbStates((s) => ({ ...s, [db]: { loading: false, expanded: s[db]?.expanded ?? true, tables } }))
+
+      const open = Object.entries(treeRef.current.tableStates)
+        .filter(([k, v]) => k.startsWith(db + '.') && v.expanded && names.has(k.slice(db.length + 1)))
+        .map(([k]) => k)
+      const columns = new Map(await Promise.all(open.map(async (k) =>
+        [k, await window.api.schema.columns(connectionId, db, k.slice(db.length + 1), true)] as const)))
+      setTableStates((s) => Object.fromEntries(Object.entries(s).flatMap(([k, v]) => {
+        if (!k.startsWith(db + '.')) return [[k, v]]
+        const cols = columns.get(k)
+        if (cols) return [[k, { ...v, loading: false, columns: cols }]]
+        return v.loading || (v.expanded && names.has(k.slice(db.length + 1))) ? [[k, v]] : []
+      })))
+    }))
+  }, [connectionId, refreshDatabases])
+
+  async function handleRefresh(db: string) {
+    if (refreshing) return
+    setRefreshing(db)
+    try {
+      await refresh(db)
+      const sizes = await window.api.schema.dbSizes(connectionId).catch(() => null)
+      if (sizes) setDbSizes(sizes)
+    } catch (e) {
+      showToast(t('schema.refreshFailed', { error: e instanceof Error ? e.message : String(e) }), { type: 'error' })
+    } finally {
+      setRefreshing(null)
+    }
+  }
+
+  // Automatic refresh: after a schema change made here (editor or MCP), and when the user
+  // comes back to the window, since the schema may have been changed elsewhere meanwhile
+  const isOpen = openConnectionIds.includes(connectionId)
+  const dbType = connections.find((c) => c.id === connectionId)?.type ?? 'mysql'
+  useEffect(() => {
+    if (!isOpen) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const auto = () => { void refresh().catch(() => {}) }
+    const offEntry = window.api.queryLog.onEntry((e) => {
+      if (e.connectionId !== connectionId || (e.origin !== 'user' && e.origin !== 'mcp') || !changesSchema(e.sql, dbType)) return
+      clearTimeout(timer)
+      timer = setTimeout(auto, 300)   // a migration script logs many statements in a row
+    })
+    const onFocus = () => { if (Date.now() - lastRefreshRef.current >= FOCUS_REFRESH_MS) auto() }
+    window.addEventListener('focus', onFocus)
+    return () => { clearTimeout(timer); offEntry(); window.removeEventListener('focus', onFocus) }
+  }, [isOpen, connectionId, dbType, refresh])
 
   // ── Toggle database ─────────────────────────────────────────────────────
   const toggleDb = useCallback(async (db: string) => {
@@ -245,6 +319,15 @@ export default function SchemaTree({ connectionId, onTableSelect }: Props) {
                   {fmtBytes(dbTotalSize)}
                 </span>
               )}
+              <button
+                title={t('schema.refresh')}
+                onClick={(e) => { e.stopPropagation(); void handleRefresh(db) }}
+                className={`flex items-center justify-center w-4 h-4 rounded shrink-0 ml-0.5 transition-opacity ${
+                  refreshing === db ? 'opacity-100' : isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-70 hover:!opacity-100'
+                }`}
+              >
+                <RefreshCw size={10} className={refreshing === db ? 'animate-spin' : ''} />
+              </button>
               {/* MCP controls */}
               {!isSystem && connectionId && (
                 <div

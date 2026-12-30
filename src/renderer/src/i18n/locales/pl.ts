@@ -237,6 +237,8 @@ const pl: TranslationKeys = {
     view: 'Widok',
     searchTables: 'Szukaj tabel…',
     noMatches: 'Brak wyników',
+    refresh: 'Odśwież strukturę',
+    refreshFailed: 'Nie udało się odświeżyć struktury: {{error}}',
     dblClickOpenTable: 'Podwójne kliknięcie — otwórz strukturę tabeli',
   },
 

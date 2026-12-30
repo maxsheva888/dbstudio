@@ -39,8 +39,9 @@ declare global {
         connect: (connectionId: string) => Promise<string[]>
         disconnect: (connectionId: string) => Promise<void>
         listConnected: () => Promise<string[]>
-        tables: (connectionId: string, database: string) => Promise<TableInfo[]>
-        columns: (connectionId: string, database: string, table: string) => Promise<ColumnInfo[]>
+        databases: (connectionId: string) => Promise<string[]>
+        tables: (connectionId: string, database: string, skipLog?: boolean) => Promise<TableInfo[]>
+        columns: (connectionId: string, database: string, table: string, skipLog?: boolean) => Promise<ColumnInfo[]>
         dbSizes: (connectionId: string) => Promise<Record<string, number>>
         indexes: (connectionId: string, database: string, table: string) => Promise<IndexInfo[]>
         foreignKeys: (connectionId: string, database: string, table: string) => Promise<ForeignKeyInfo[]>
