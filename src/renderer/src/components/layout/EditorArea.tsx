@@ -552,7 +552,7 @@ export default function EditorArea({
         refreshMeta(tabId, tabSnap)
       }
     }
-  }, [activeConnectionId, activeDatabase, activeTab, activeTabId, onLastQueryMs, refreshMeta])
+  }, [activeConnectionId, activeDatabase, activeTab, activeTabId, safeMode, onLastQueryMs, refreshMeta])
 
   // ── Paginate SQL editor results ───────────────────────────────────────────
 
